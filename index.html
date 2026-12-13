@@ -194,9 +194,9 @@ async function checkout(){
   button.textContent='PESANAN BERHASIL';
   button.disabled=true;
  }catch(error){
-  if(!checkoutUncertain && /Failed to fetch|NetworkError|Load failed/i.test(String(error&&error.message||error))){
+  if(checkoutUncertain || /Failed to fetch|NetworkError|Load failed/i.test(String(error&&error.message||error))){
    checkoutUncertain=true;
-   feedback.textContent='Koneksi terputus atau respons Google tidak terbaca. Pesanan mungkin sudah tercatat. Jangan kirim ulang sebelum admin memeriksa Orders_V2.';
+   feedback.textContent='Koneksi atau respons Google tidak dapat dipastikan. Pesanan mungkin sudah tercatat. Jangan kirim ulang sebelum admin memeriksa Orders_V2.';
    button.textContent='PERIKSA PESANAN DAHULU';
    button.disabled=true;
   }else{
