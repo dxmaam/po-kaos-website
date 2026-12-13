@@ -69,7 +69,7 @@ body{background:var(--paper);color:var(--ink)}
 </section>
 <section class="section" id="cart"><div class="section-head"><h2>Keranjang & checkout</h2><span class="muted">Multi-variasi dalam satu order</span></div><div class="layout"><div class="panel"><h3 style="margin-top:0">Item pesanan</h3><div id="cartItems"><p class="muted">Belum ada item. Tambahkan variasi kaos terlebih dahulu.</p></div><div class="summary"><div><span>Total item</span><strong id="totalQty">0 pcs</strong></div><div><span>Subtotal kaos</span><strong id="subtotal">Rp0</strong></div><div><span id="initialPaymentLabel">Tagihan awal (DP 50%)</span><strong id="dp">Rp0</strong></div><div><span>Sisa pelunasan</span><strong id="balance">Rp0</strong></div></div><p class="notice">Ongkir tidak termasuk subtotal kaos dan DP. Admin akan mengonfirmasi nominal ongkir secara terpisah.</p></div>
 <div class="panel"><div class="step"><b>1</b> DATA PELANGGAN　 <b>2</b> PEMBAYARAN</div><h3 style="margin-top:0">Informasi pengiriman</h3><div class="field"><label>Nama lengkap *</label><input class="input" id="name" placeholder="Nama penerima"></div><div class="field"><label>Nomor WhatsApp *</label><input class="input" id="wa" placeholder="08xxxxxxxxxx"></div><div class="field"><label>Alamat lengkap *</label><textarea class="input" id="address" rows="3" placeholder="Jalan, nomor rumah, RT/RW, desa/kelurahan, kecamatan, kabupaten/kota, provinsi, kode pos"></textarea></div><div class="field"><label>Jenis pembayaran</label><select class="input" id="paymentType" onchange="refreshPaymentSummary()"><option value="DP 50%">DP 50%</option><option value="Lunas">Lunas</option></select></div><div class="field"><label>Metode pembayaran</label><select class="input" id="paymentMethod" onchange="refreshPaymentMethod()"><option value="Transfer Bank">Transfer Bank</option><option value="E-Wallet">E-Wallet</option><option value="QRIS">QRIS</option></select></div>
-<div class="summary" id="paymentMethodInfo" style="margin-top:-5px"><div><span>Metode dipilih</span><strong id="paymentMethodSelected">Transfer Bank</strong></div><p id="paymentMethodDescription" style="font-size:12px;line-height:1.55;color:#c9bdbc;margin:8px 0 0">Detail rekening akan diberikan admin setelah pesanan diterima.</p></div><div class="field"><label>Catatan (opsional)</label><input class="input" id="note" placeholder="Catatan tambahan"></div><button class="btn" style="width:100%" onclick="checkout()">BUAT PESANAN & KONFIRMASI WA</button><p class="notice">Ringkasan ini masih tahap uji tampilan. Pesanan belum tersimpan ke database dan belum mengirim WhatsApp.</p></div></div></section>
+<div class="summary" id="paymentMethodInfo" style="margin-top:-5px"><div><span>Metode dipilih</span><strong id="paymentMethodSelected">Transfer Bank</strong></div><p id="paymentMethodDescription" style="font-size:12px;line-height:1.55;color:#c9bdbc;margin:8px 0 0">Detail rekening akan diberikan admin setelah pesanan diterima.</p></div><div class="field"><label>Catatan (opsional)</label><input class="input" id="note" placeholder="Catatan tambahan"></div><button class="btn" id="checkoutButton" style="width:100%" onclick="checkout()">KIRIM PESANAN</button><p class="notice" id="checkoutFeedback" role="status" aria-live="polite">Pesanan akan dikirim ke sistem LEPASHT dan dicatat setelah server mengonfirmasi.</p></div></div></section>
 <section class="admin"><div class="eyebrow">Admin preview</div><h2 style="margin:8px 0">LEPASHT / PO MANAGEMENT</h2><p class="muted">Kelola katalog demo dari browser ini. Perubahan tersimpan di perangkat ini melalui penyimpanan lokal.</p>
 <div class="catalog-admin"><h3>PENGATURAN KAMPANYE PO</h3>
 <div class="editor-grid">
@@ -94,6 +94,9 @@ body{background:var(--paper);color:var(--ink)}
 <footer style="padding:25px 0 45px;color:#888;font-size:12px">LEPASHT · MARTIAL STREETWEAR · EST. 2026</footer></div><div class="toast" id="toast"></div>
 <script>
 const money=n=>'Rp'+Number(n||0).toLocaleString('id-ID');
+const LEPASHT_API_URL='https://script.google.com/macros/s/AKfycbykxkzwINEXvxpFPfj48SO8MhTN0MptY-gR1D3vTeu2IF_dd51KxtO0XhauyMVIZrg3/exec';
+let checkoutSubmitting=false;
+let checkoutUncertain=false;
 const defaultProducts=[
 {id:1,name:'LEPASHT Regular Tee',code:'REG01',category:'REGULER',description:'Kaos regular fit dengan karakter martial streetwear. Tersedia lengan pendek dan panjang.',base:125000,add3L:15000,add4L:25000,longAdd:20000,sleeveOptions:['short','long'],colors:['Hitam','Broken White','Abu','Army'],sizes:['M','L','XL','XXL','3L','4L'],image:'https://cdn.fineboys-online.jp/thegear/content/theme/media/_AKI6946tsyatutokusyuu.jpg',active:true},
 {id:2,name:'LEPASHT Sleeveless',code:'SLV01',category:'SLEEVELESS',description:'Sleeveless tee untuk tampilan streetwear yang lebih ringan dan tegas.',base:110000,add3L:15000,add4L:25000,longAdd:0,sleeveOptions:['none'],colors:['Hitam','Broken White','Abu','Army'],sizes:['M','L','XL','XXL','3L','4L'],image:'https://www.stickerei-stoiber.at/web/image/product.section.image/7962/image_1024',active:true},
@@ -145,6 +148,66 @@ function clearProductImage(){uploadedImageData='';document.getElementById('editI
 function editProduct(id){const p=products.find(x=>x.id===id);if(!p)return;editingId=id;document.getElementById('editName').value=p.name;document.getElementById('editCode').value=p.code;document.getElementById('editDesc').value=p.description||'';document.getElementById('editShort').value=p.short;document.getElementById('editLong').value=p.long;document.getElementById('editColors').value=p.colors.join(', ');document.getElementById('editSizes').value=p.sizes.join(', ');document.getElementById('editImage').value=(p.image&&!p.image.startsWith('data:'))?p.image:'';uploadedImageData=(p.image&&p.image.startsWith('data:'))?p.image:'';document.getElementById('editImageFile').value='';document.getElementById('editImagePreview').innerHTML=uploadedImageData?`<img src="${uploadedImageData}" alt="Foto produk" style="max-width:180px;max-height:180px;object-fit:contain;border:1px solid #555;border-radius:6px"><div>Foto tersimpan di browser ini.</div>`:'Belum ada foto lokal dipilih.';document.getElementById('editName').scrollIntoView({behavior:'smooth',block:'center'});}
 function saveProduct(){const name=document.getElementById('editName').value.trim(),code=document.getElementById('editCode').value.trim()||'DROP '+String(products.length+1).padStart(3,'0'),short=Number(document.getElementById('editShort').value),long=Number(document.getElementById('editLong').value),colors=document.getElementById('editColors').value.split(',').map(x=>x.trim()).filter(Boolean),sizes=document.getElementById('editSizes').value.split(',').map(x=>x.trim()).filter(Boolean),image=uploadedImageData||document.getElementById('editImage').value.trim()||(editingId?(products.find(p=>p.id===editingId)?.image||''):'');if(!name)return toast('Nama produk wajib diisi');if(short<0||long<0||!Number.isFinite(short)||!Number.isFinite(long))return toast('Harga tidak valid');if(!colors.length||!sizes.length)return toast('Isi minimal satu warna dan ukuran');if(image&&!image.startsWith('data:image/')&&!/^https:\/\//i.test(image))return toast('URL foto harus diawali https://');let item={id:editingId||Date.now(),name,code,description:document.getElementById('editDesc').value.trim(),short,long,colors,sizes,image,active:true};if(editingId){products=products.map(p=>p.id===editingId?item:p)}else products.push(item);try{persistProducts()}catch(e){return toast('Penyimpanan penuh. Gunakan foto lebih kecil atau URL gambar.')}selectedProductId=item.id;renderCatalog();selectProduct(item.id);resetEditor();toast('Katalog tersimpan di perangkat ini')}
 function deleteSelectedProduct(){if(!editingId)return toast('Pilih EDIT pada produk yang ingin dihapus');if(products.length===1)return toast('Minimal harus ada satu produk');if(!confirm('Hapus produk ini dari katalog?'))return;products=products.filter(p=>p.id!==editingId);persistProducts();selectedProductId=products[0].id;renderCatalog();selectProduct(selectedProductId);resetEditor();toast('Produk dihapus')}
-function checkout(){if(campaign.status!=='open')return toast('Pre-order sedang ditutup');if(!cart.length)return toast('Keranjang masih kosong');let ids=['name','wa','address'];for(let id of ids){let e=document.getElementById(id);if(!e.value.trim()){e.focus();return toast('Lengkapi nama, WhatsApp, dan alamat lengkap')}}const payload=orderPayload();if(payload.name.length<2)return toast('Nama minimal 2 karakter');if(!/^\+?[0-9]{9,16}$/.test(payload.whatsapp.replace(/[^0-9+]/g,'')))return toast('Periksa nomor WhatsApp');if(payload.address.length<10)return toast('Alamat lengkap masih terlalu singkat');let t=totals(),due=paymentDue(t),lines=cart.map(x=>`- ${x.product} / ${x.color} / ${x.size} / ${variantLabel(x.sleeve)} x${x.qty} = ${money(x.qty*x.price)}`).join('\n');let msg=`Halo, saya ingin konfirmasi pesanan LEPASHT.\nNama: ${payload.name}\nWA: ${payload.whatsapp}\nAlamat lengkap: ${payload.address}\nJenis pembayaran: ${payload.paymentType}\nMetode pembayaran: ${payload.paymentMethod}\nCatatan: ${payload.note||'-'}\n\n${lines}\nSubtotal: ${money(t.s)}\nTagihan awal: ${money(due)}\nSisa pelunasan: ${money(Math.max(0,t.s-due))}\nOngkir: menunggu konfirmasi admin.`;alert('PREVIEW PESANAN LEPASHT\n\n'+msg+'\n\nData belum dikirim atau disimpan. Tahap selanjutnya adalah menyambungkan checkout ke Apps Script LEPASHT V2.');}
+async function checkout(){
+ if(campaign.status!=='open')return toast('Pre-order sedang ditutup');
+ if(!cart.length)return toast('Keranjang masih kosong');
+ if(checkoutSubmitting)return;
+ if(checkoutUncertain)return toast('Status pengiriman sebelumnya belum jelas. Periksa Google Sheets/admin sebelum mencoba ulang agar tidak membuat pesanan ganda.');
+ const ids=['name','wa','address'];
+ for(const id of ids){const el=document.getElementById(id);if(!el.value.trim()){el.focus();return toast('Lengkapi nama, WhatsApp, dan alamat lengkap')}}
+ const payload=orderPayload();
+ if(payload.name.length<2)return toast('Nama minimal 2 karakter');
+ if(!/^\\+?[0-9]{9,16}$/.test(payload.whatsapp.replace(/[^0-9+]/g,'')))return toast('Periksa nomor WhatsApp');
+ if(payload.address.length<10)return toast('Alamat lengkap masih terlalu singkat');
+ if(!payload.items.length || payload.items.length>20)return toast('Keranjang harus berisi 1 sampai 20 variasi');
+ if(payload.items.some(x=>!x.productCode || !x.color || !x.size || !x.sleeve || !Number.isInteger(x.quantity) || x.quantity<1 || x.quantity>20))return toast('Ada variasi produk yang belum lengkap');
+ const button=document.getElementById('checkoutButton');
+ const feedback=document.getElementById('checkoutFeedback');
+ checkoutSubmitting=true;
+ button.disabled=true;
+ button.textContent='MENGIRIM PESANAN...';
+ feedback.textContent='Menghubungi sistem LEPASHT. Jangan tutup halaman ini.';
+ feedback.style.color='#d8c8c8';
+ try{
+  // text/plain keeps this a simple cross-origin request and avoids an OPTIONS preflight.
+  const response=await fetch(LEPASHT_API_URL,{
+   method:'POST',
+   headers:{'Content-Type':'text/plain;charset=utf-8'},
+   body:JSON.stringify(payload),
+   redirect:'follow'
+  });
+  const raw=await response.text();
+  let result;
+  try{result=JSON.parse(raw)}catch(parseError){
+   checkoutUncertain=true;
+   throw new Error('Server menerima respons yang tidak bisa dibaca. Periksa tab Orders_V2 sebelum mencoba ulang.');
+  }
+  if(!response.ok)throw new Error('Server merespons HTTP '+response.status+'.');
+  if(!result || result.success!==true){
+   throw new Error((result&&result.error)||'Server belum mengonfirmasi pesanan.');
+  }
+  cart=[];
+  render();
+  refreshPaymentSummary();
+  feedback.textContent='PESANAN TERSIMPAN · Nomor pesanan: '+(result.orderId||'berhasil dicatat')+'. '+(result.message||'Admin akan menghubungi Anda untuk instruksi pembayaran dan ongkir.');
+  feedback.style.color='#b9e6c2';
+  button.textContent='PESANAN BERHASIL';
+  button.disabled=true;
+ }catch(error){
+  if(!checkoutUncertain && /Failed to fetch|NetworkError|Load failed/i.test(String(error&&error.message||error))){
+   checkoutUncertain=true;
+   feedback.textContent='Koneksi terputus atau respons Google tidak terbaca. Pesanan mungkin sudah tercatat. Jangan kirim ulang sebelum admin memeriksa Orders_V2.';
+   button.textContent='PERIKSA PESANAN DAHULU';
+   button.disabled=true;
+  }else{
+   feedback.textContent='Belum berhasil: '+(error&&error.message?error.message:'kesalahan koneksi');
+   button.textContent='COBA LAGI';
+   button.disabled=false;
+  }
+  feedback.style.color='#ffb5b5';
+ }finally{
+  checkoutSubmitting=false;
+ }
+}
 renderCatalog();renderChoices();refreshPrice();render();renderPaymentSummaryOnLoad();renderCampaign();
 </script></body></html>
