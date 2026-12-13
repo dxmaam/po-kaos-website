@@ -157,7 +157,7 @@ async function checkout(){
  for(const id of ids){const el=document.getElementById(id);if(!el.value.trim()){el.focus();return toast('Lengkapi nama, WhatsApp, dan alamat lengkap')}}
  const payload=orderPayload();
  if(payload.name.length<2)return toast('Nama minimal 2 karakter');
- if(!/^\\+?[0-9]{9,16}$/.test(payload.whatsapp.replace(/[^0-9+]/g,'')))return toast('Periksa nomor WhatsApp');
+ if(!/^\+?[0-9]{9,16}$/.test(payload.whatsapp.replace(/[^0-9+]/g,'')))return toast('Periksa nomor WhatsApp');
  if(payload.address.length<10)return toast('Alamat lengkap masih terlalu singkat');
  if(!payload.items.length || payload.items.length>20)return toast('Keranjang harus berisi 1 sampai 20 variasi');
  if(payload.items.some(x=>!x.productCode || !x.color || !x.size || !x.sleeve || !Number.isInteger(x.quantity) || x.quantity<1 || x.quantity>20))return toast('Ada variasi produk yang belum lengkap');
