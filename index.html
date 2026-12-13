@@ -51,6 +51,14 @@ body{background:var(--paper);color:var(--ink)}
   <div class="brand-code-mark"><div class="mark-frame"><span class="mark-top">EST. 2026</span><strong>LEPASHT</strong><span class="mark-bottom">ORIGINAL CLOTHING</span></div><small>DISCIPLINE · COURAGE · BROTHERHOOD</small></div>
 </section>
 <section id="poCampaignBanner" class="notice" style="display:block;margin:12px 0;padding:13px 16px;background:#211718;border:1px solid #51292b;color:#eee;border-radius:6px"><strong id="poBannerTitle">DROP 001 · PRE-ORDER DIBUKA</strong><span id="poBannerDates" style="display:block;margin-top:4px;color:#b9aaaa">Pantau periode pemesanan LEPASHT.</span></section>
+<section id="contactLinks" style="display:none;margin:14px 0;padding:16px;border:1px solid #493334;background:#151516;border-radius:6px">
+ <div class="eyebrow">LEPASHT / CONNECT</div>
+ <h2 style="font:22px 'Anton',sans-serif;margin:6px 0 12px">TERHUBUNG DENGAN KAMI</h2>
+ <div style="display:flex;flex-wrap:wrap;gap:9px">
+  <a id="lepashtAdminLink" class="btn line" href="#" target="_blank" rel="noopener noreferrer" style="display:none;text-decoration:none">WHATSAPP ADMIN</a>
+  <a id="lepashtGroupLink" class="btn" href="#" target="_blank" rel="noopener noreferrer" style="display:none;text-decoration:none">GABUNG GRUP WHATSAPP</a>
+ </div>
+</section>
 <section class="section" id="catalog"><div class="section-head"><div><div class="eyebrow">LEPASHT / COLLECTION</div><h2>KATALOG PRODUK</h2></div><span class="muted" id="catalogCount">3 PRODUK</span></div><div class="catalog-grid" id="catalogGrid"></div></section>
 <section class="section" id="product"><div class="section-head"><div><div class="eyebrow" style="color:#777">LEPASHT / DROP 001</div><h2 id="detailProductName">Fighter Series 01</h2></div><span class="muted" id="poStatusInline">PRE-ORDER OPEN</span></div>
 <div class="layout"><div><div class="product-photo"><div class="shirt" id="shirtPreview"></div></div><div class="thumbs"><span class="thumb">FRONT VIEW</span><span class="thumb">BACK VIEW</span><span class="thumb">SIZE GUIDE</span></div><p class="notice">Foto di atas adalah ilustrasi mockup. Ganti dengan foto desain final, mockup depan-belakang, dan foto tiap warna sebelum publikasi.</p></div>
@@ -95,6 +103,10 @@ body{background:var(--paper);color:var(--ink)}
 <script>
 const money=n=>'Rp'+Number(n||0).toLocaleString('id-ID');
 const LEPASHT_API_URL='https://script.google.com/macros/s/AKfycbykxkzwINEXvxpFPfj48SO8MhTN0MptY-gR1D3vTeu2IF_dd51KxtO0XhauyMVIZrg3/exec';
+const LEPASHT_CONTACT={
+ adminUrl:'',
+ groupUrl:''
+};
 let checkoutSubmitting=false;
 let checkoutUncertain=false;
 const defaultProducts=[
@@ -209,5 +221,29 @@ async function checkout(){
   checkoutSubmitting=false;
  }
 }
-renderCatalog();renderChoices();refreshPrice();render();renderPaymentSummaryOnLoad();renderCampaign();
+
+function renderContactLinks(){
+ const adminUrl=String(LEPASHT_CONTACT.adminUrl||'').trim();
+ const groupUrl=String(LEPASHT_CONTACT.groupUrl||'').trim();
+ let validAdmin=false,validGroup=false;
+ try{
+  const u=new URL(adminUrl);
+  const number=u.pathname.startsWith('/')?u.pathname.slice(1):u.pathname;
+  validAdmin=u.protocol==='https:'&&u.hostname==='wa.me'&&!u.search&&!u.hash&&number.length>=8&&number.length<=15&&/^[1-9][0-9]+$/.test(number);
+ }catch(e){}
+ try{
+  const u=new URL(groupUrl);
+  const code=u.pathname.startsWith('/')?u.pathname.slice(1):u.pathname;
+  validGroup=u.protocol==='https:'&&u.hostname==='chat.whatsapp.com'&&!u.search&&!u.hash&&/^[A-Za-z0-9_-]+$/.test(code);
+ }catch(e){}
+ const admin=document.getElementById('lepashtAdminLink');
+ const group=document.getElementById('lepashtGroupLink');
+ const section=document.getElementById('contactLinks');
+ admin.style.display=validAdmin?'inline-flex':'none';
+ group.style.display=validGroup?'inline-flex':'none';
+ if(validAdmin)admin.href=adminUrl;
+ if(validGroup)group.href=groupUrl;
+ section.style.display=(validAdmin||validGroup)?'block':'none';
+}
+renderCatalog();renderChoices();refreshPrice();render();renderPaymentSummaryOnLoad();renderCampaign();renderContactLinks();
 </script></body></html>
