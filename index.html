@@ -122,6 +122,78 @@ function persistCampaign(){localStorage.setItem('lepasht_campaign_v1',JSON.strin
 function renderCampaign(){const open=campaign.status==='open';document.getElementById('poBannerTitle').textContent=(campaign.title||'LEPASHT PRE-ORDER')+' · '+(open?'PRE-ORDER DIBUKA':'PRE-ORDER DITUTUP');const fmt=v=>v?new Date(v+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'}):'';document.getElementById('poBannerDates').textContent=campaign.start||campaign.end?`Periode: ${fmt(campaign.start)||'—'} sampai ${fmt(campaign.end)||'—'}`:'Pantau periode pemesanan LEPASHT.';document.getElementById('poStatusInline').textContent=open?'PRE-ORDER OPEN':'PRE-ORDER CLOSED';document.getElementById('poOpenInput').value=campaign.status;document.getElementById('poTitleInput').value=campaign.title;document.getElementById('poStartInput').value=campaign.start;document.getElementById('poEndInput').value=campaign.end;document.querySelectorAll('#sleeves button,#colors button,#sizes button').forEach(b=>b.disabled=!open);const add=document.querySelector('#product .btn.dark');if(add){add.disabled=!open;add.textContent=open?'+ TAMBAHKAN KE KERANJANG':'PRE-ORDER DITUTUP';add.style.opacity=open?'1':'.5'}}
 function saveCampaign(){const start=document.getElementById('poStartInput').value,end=document.getElementById('poEndInput').value;if(start&&end&&end<start)return toast('Tanggal tutup tidak boleh sebelum tanggal mulai');campaign={title:document.getElementById('poTitleInput').value.trim()||'LEPASHT PRE-ORDER',start,end,status:document.getElementById('poOpenInput').value};try{persistCampaign()}catch(e){return toast('Pengaturan gagal disimpan di browser')}renderCampaign();toast('Pengaturan kampanye PO tersimpan')}
 function loadProducts(){try{const x=JSON.parse(localStorage.getItem('lepasht_catalog_v2'));return Array.isArray(x)&&x.length?x:defaultProducts.map(p=>({...p}))}catch(e){return defaultProducts.map(p=>({...p}))}}
+
+function mapLiveCatalogProduct(item,index){
+ const code=String(item.productCode||'').trim();
+ const categoryRaw=String(item.category||'').trim().toUpperCase();
+ const category=categoryRaw==='REGULER'?'REGULER':categoryRaw==='SLEEVELESS'?'SLEEVELESS':categoryRaw==='HOODIE'?'HOODIE':categoryRaw;
+ const sleeveMap={'PENDEK':'short','PANJANG':'long','TANPA LENGAN':'none','STANDAR':'standard'};
+ const sleeveOptions=(Array.isArray(item.sleeves)?item.sleeves:[])
+  .map(v=>sleeveMap[String(v).trim().toUpperCase()])
+  .filter(Boolean);
+ const image=String(item.mainPhoto||'').trim();
+ return {
+  id:code==='REG01'?1:code==='SLV01'?2:code==='HD01'?3:index+1,
+  code,
+  name:String(item.name||'').trim(),
+  category,
+  description:String(item.description||'').trim(),
+  base:Number(item.basePrice||0),
+  add3L:Number(item.extra3L||0),
+  add4L:Number(item.extra4L||0),
+  longAdd:Number(item.extraLongSleeve||0),
+  sleeveOptions,
+  colors:Array.isArray(item.colors)?item.colors.map(String):[],
+  sizes:Array.isArray(item.sizes)?item.sizes.map(v=>String(v).toUpperCase()):[],
+  image,
+  active:true
+ };
+}
+function loadLiveCatalog(){
+ const countEl=document.getElementById('catalogCount');
+ if(countEl)countEl.textContent='MEMUAT KATALOG...';
+ let finished=false;
+ const script=document.createElement('script');
+ script.async=true;
+ const cleanup=()=>{
+  if(finished)return;
+  finished=true;
+  clearTimeout(timer);
+  script.onerror=null;
+  if(script.parentNode)script.parentNode.removeChild(script);
+  try{delete window.lepashtCatalogCallback}catch(e){window.lepashtCatalogCallback=undefined}
+ };
+ const fail=()=>{
+  if(finished)return;
+  cleanup();
+  if(countEl)countEl.textContent=(products.length||0)+' PRODUK · DATA CADANGAN';
+ };
+ let timer=setTimeout(fail,15000);
+ window.lepashtCatalogCallback=function(data){
+  if(finished)return;
+  if(!data||data.success!==true||!Array.isArray(data.products)){
+   fail();
+   return;
+  }
+  const liveProducts=data.products.map(mapLiveCatalogProduct).filter(p=>p.code&&p.name&&p.base>0&&p.colors.length&&p.sizes.length&&p.sleeveOptions.length);
+  if(!liveProducts.length){
+   fail();
+   return;
+  }
+  const previousCode=(currentProduct()||{}).code;
+  products=liveProducts;
+  selectedProductId=(products.find(p=>p.code===previousCode)||products[0]).id;
+  try{persistProducts()}catch(e){}
+  renderCatalog();
+  selectProduct(selectedProductId,false);
+  if(countEl)countEl.textContent=products.length+' PRODUK · LIVE';
+  cleanup();
+ };
+ script.onerror=fail;
+ script.src=LEPASHT_API_URL+'?action=catalog&prefix=lepashtCatalogCallback&cacheBust='+Date.now();
+ document.head.appendChild(script);
+}
+
 function persistProducts(){localStorage.setItem('lepasht_catalog_v2',JSON.stringify(products));}
 function priceFor(p,variant,sz){let price=Number(p.base||p.short||0);if(variant==='long')price+=Number(p.longAdd||((p.long||price)-price));if(sz==='3L')price+=Number(p.add3L||0);if(sz==='4L')price+=Number(p.add4L||0);return price}
 function variantLabel(v){return v==='short'?'Pendek':v==='long'?'Panjang':v==='none'?'Tanpa lengan':'Standar'}
@@ -129,7 +201,7 @@ function currentProduct(){return products.find(p=>p.id===selectedProductId)||pro
 function toast(t){let e=document.getElementById('toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',2300)}
 function renderCatalog(){const grid=document.getElementById('catalogGrid');document.getElementById('catalogCount').textContent=products.length+' PRODUK';grid.innerHTML=products.map(p=>{const type=String(p.category||'').toUpperCase()==='SLEEVELESS'?'sleeveless':String(p.category||'').toUpperCase()==='HOODIE'?'hoodie':'tee';return `<article class="catalog-card"><div class="catalog-art">${p.image?`<img src="${escapeAttr(p.image)}" alt="${escapeAttr(p.name)}">`:`<div class="shirt ${type}"></div>`}</div><div class="catalog-info"><div class="eyebrow">${escapeHtml(p.category||'LEPASHT')} · FOTO REFERENSI</div><h3>${escapeHtml(p.name)}</h3><p>${escapeHtml(p.description||'Koleksi apparel LEPASHT.')}</p><div class="price-line">Mulai ${money(p.base||p.short)} · Ukuran 3L/4L ada tambahan</div><button class="btn" onclick="selectProduct(${p.id})">LIHAT PRODUK</button></div></article>`}).join('')||'<p class="muted">Belum ada produk. Tambahkan dari editor katalog.</p>';renderAdminCatalog()}
 function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function escapeAttr(v){return escapeHtml(v)}
-function selectProduct(id){selectedProductId=id;const p=currentProduct();if(!p)return;document.getElementById('detailProductName').textContent=p.name;document.querySelector('#product .eyebrow').textContent='LEPASHT / '+p.code;const desc=document.querySelector('#product .notice');desc.textContent=p.description||'Pilih variasi produk LEPASHT.';const photo=document.querySelector('.product-photo');if(p.image){photo.innerHTML=`<img src="${escapeAttr(p.image)}" alt="${escapeAttr(p.name)}" style="width:100%;height:390px;object-fit:contain;border-radius:8px">`}else{const type=String(p.category||'').toUpperCase()==='SLEEVELESS'?'sleeveless':String(p.category||'').toUpperCase()==='HOODIE'?'hoodie':'tee';photo.innerHTML=`<div class="shirt ${type}" id="shirtPreview"></div>`}sleeve=(p.sleeveOptions||['short','long'])[0];color=p.colors[0]||'Hitam';size=p.sizes.includes('L')?'L':(p.sizes[0]||'S');qty=1;renderChoices();refreshPrice();document.getElementById('qty').textContent='1';document.getElementById('product').scrollIntoView({behavior:'smooth'});}
+function selectProduct(id,shouldScroll=true){selectedProductId=id;const p=currentProduct();if(!p)return;document.getElementById('detailProductName').textContent=p.name;document.querySelector('#product .eyebrow').textContent='LEPASHT / '+p.code;const desc=document.querySelector('#product .notice');desc.textContent=p.description||'Pilih variasi produk LEPASHT.';const photo=document.querySelector('.product-photo');if(p.image){photo.innerHTML=`<img src="${escapeAttr(p.image)}" alt="${escapeAttr(p.name)}" style="width:100%;height:390px;object-fit:contain;border-radius:8px">`}else{const type=String(p.category||'').toUpperCase()==='SLEEVELESS'?'sleeveless':String(p.category||'').toUpperCase()==='HOODIE'?'hoodie':'tee';photo.innerHTML=`<div class="shirt ${type}" id="shirtPreview"></div>`}sleeve=(p.sleeveOptions||['short','long'])[0];color=p.colors[0]||'Hitam';size=p.sizes.includes('L')?'L':(p.sizes[0]||'S');qty=1;renderChoices();refreshPrice();document.getElementById('qty').textContent='1';if(shouldScroll)document.getElementById('product').scrollIntoView({behavior:'smooth'});}
 function renderChoices(){const p=currentProduct();const variants=p.sleeveOptions||['short','long'];document.getElementById('sleeveLabel').textContent=variants.length===1?'MODEL PRODUK':'MODEL LENGAN';document.getElementById('sleeves').innerHTML=variants.map(v=>`<button class="choice ${sleeve===v?'active':''}" data-value="${v}">${variantLabel(v)}</button>`).join('');document.getElementById('colors').innerHTML=p.colors.map((c,i)=>`<button class="swatch ${c===color?'active':''}" title="${escapeAttr(c)}" data-value="${escapeAttr(c)}" style="background:${colorHex(c)}"></button>`).join('');document.getElementById('sizes').innerHTML=p.sizes.map(z=>`<button class="choice ${z===size?'active':''}" data-value="${escapeAttr(z)}">${escapeHtml(z)}</button>`).join('');document.getElementById('colorName').textContent=color;document.querySelectorAll('#sleeves [data-value]').forEach(b=>b.onclick=()=>{sleeve=b.dataset.value;renderChoices();refreshPrice()});document.querySelectorAll('#colors [data-value]').forEach(b=>b.onclick=()=>{color=b.dataset.value;renderChoices();const sh=document.getElementById('shirtPreview');if(sh)sh.style.background=colorHex(color)});document.querySelectorAll('#sizes [data-value]').forEach(b=>b.onclick=()=>{size=b.dataset.value;renderChoices();refreshPrice()});if(campaign&&campaign.status!=='open')document.querySelectorAll('#sleeves button,#colors button,#sizes button').forEach(b=>b.disabled=true);}
 function colorHex(c){return ({'Hitam':'#090909','Broken White':'#eee9dc','Putih':'#f5f2eb','Abu':'#888','Army':'#354b3a','Merah':'#9d2025','Navy':'#17283e'})[c]||'#555'}
 function refreshPrice(){const p=currentProduct();if(!p)return;const price=priceFor(p,sleeve,size);document.getElementById('unitPrice').textContent=money(price);document.getElementById('linePrice').textContent=money(price*qty)}
@@ -245,5 +317,5 @@ function renderContactLinks(){
  if(validGroup)group.href=groupUrl;
  section.style.display=(validAdmin||validGroup)?'block':'none';
 }
-renderCatalog();renderChoices();refreshPrice();render();renderPaymentSummaryOnLoad();renderCampaign();renderContactLinks();
+renderCatalog();renderChoices();refreshPrice();render();renderPaymentSummaryOnLoad();renderCampaign();renderContactLinks();loadLiveCatalog();
 </script></body></html>
